@@ -1,0 +1,78 @@
+# =============================================================================
+# ARCHIVO: .github/workflows/ci.yml
+# PROPÓSITO: Pipeline de Integración Continua para la App Logística
+# =============================================================================
+
+# NOMBRE DEL WORKFLOW
+# Es lo que aparece en la pestaña "Actions" de GitHub
+name: CI - Integración Continua
+
+# TRIGGERS: qué eventos disparan este workflow
+on:
+
+  # Se activa cuando alguien hace git push a main o develop
+  push:
+    branches:
+      - main
+      - develop
+
+  # Se activa cuando se abre o actualiza una Pull Request hacia main
+  # Este es el más importante: bloquea el merge si el CI falla
+  pull_request:
+    branches:
+      - main
+
+  # Permite ejecutar el workflow manualmente desde la UI de GitHub
+  # Ve a: tu repo → pestaña Actions → selecciona el workflow → "Run workflow"
+  workflow_dispatch:
+
+# JOBS: unidades de trabajo independientes del workflow
+# Cada job corre en su propia máquina virtual limpia
+jobs:
+
+  quality-check:
+    # RUNNER: máquina virtual que GitHub crea y destruye automáticamente
+    # ubuntu-latest = Linux, gratuito y el más común para proyectos móviles
+    runs-on: ubuntu-latest
+
+    # Nombre legible que aparece en la UI durante la ejecución
+    name: "Verificar Calidad del Código"
+
+    # STEPS: pasos que corren en orden dentro del job
+    # Si cualquier step falla, el job se detiene y marca como fallido
+    steps:
+
+      # STEP 1: Clonar el repositorio
+      # "uses:" = usar una Action pre-construida del Marketplace de GitHub
+      # Sin este step la VM no tendría tu código y todo lo demás fallaría
+      - name: "Clonar el repositorio"
+        uses: actions/checkout@v4
+
+      # STEP 2: Configurar Node.js
+      # Garantiza que usamos exactamente la versión correcta de Node
+      # cache: 'npm' guarda las dependencias entre ejecuciones para ir más rápido
+      - name: "Configurar Node.js 20"
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      # STEP 3: Instalar dependencias
+      # "run:" ejecuta comandos de terminal directamente en la VM
+      # npm ci usa EXACTAMENTE lo que dice package-lock.json, nunca lo modifica
+      # Es la forma correcta de instalar en CI, no npm install
+      - name: "Instalar dependencias"
+        run: npm ci
+
+      # STEP 4: Verificación de tipos TypeScript
+      # --noEmit = solo verifica tipos, NO genera archivos .js de salida
+      # Detecta errores como "Property X does not exist on type Y"
+      - name: "Verificar tipos TypeScript"
+        run: npx tsc --noEmit
+
+      # STEP 5: Linting con ESLint
+      # Ejecuta el script "lint" definido en package.json
+      # Si hay errores de estilo o patrones incorrectos, este step falla
+      # y bloquea el merge de la PR automáticamente
+      - name: "Ejecutar linting"
+        run: npm run lint
